@@ -7,7 +7,8 @@ if str(backend_dir) not in sys.path:
 
 from fastapi import FastAPI, HTTPException, BackgroundTasks, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 import logging
 import json
 import uuid
@@ -59,6 +60,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount static files from frontend build
+try:
+    frontend_build_path = Path(__file__).resolve().parent.parent.parent / "frontend" / "build"
+    if frontend_build_path.exists():
+        # Mount static files to /static path
+        app.mount("/static", StaticFiles(directory=str(frontend_build_path / "static")), name="static")
+        logger.info(f"Static files mounted from: {frontend_build_path}")
+    else:
+        logger.warning(f"Frontend build directory not found: {frontend_build_path}")
+except Exception as e:
+    logger.error(f"Failed to mount static files: {e}")
+
 
 
 @app.websocket("/ws/analysis/{session_id}")
@@ -83,10 +96,24 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
     finally:
         await progress_manager.unregister_session(session_id)
 
+# Serve index.html for root path
 @app.get("/")
-async def root():
-    """Health check endpoint"""
-    return {"message": "留学定位与选校规划系统 API", "status": "running"}
+async def serve_index():
+    """Serve the main React app"""
+    try:
+        frontend_build_path = Path(__file__).resolve().parent.parent.parent / "frontend" / "build"
+        index_path = frontend_build_path / "index.html"
+        if index_path.exists():
+            with open(index_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            return HTMLResponse(content=content)
+        else:
+            raise HTTPException(status_code=404, detail="Frontend not built")
+    except Exception as e:
+        logger.error(f"Failed to serve index.html: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
 
 @app.get("/health")
 async def health_check():
@@ -321,3 +348,19 @@ async def get_majors():
             detail=f"获取专业列表失败: {str(e)}"
         )
 
+# SPA fallback - serve index.html for any unmatched route (must be last)
+@app.get("/{full_path:path}")
+async def serve_spa(full_path: str):
+    """Serve index.html for SPA routing"""
+    try:
+        frontend_build_path = Path(__file__).resolve().parent.parent.parent / "frontend" / "build"
+        index_path = frontend_build_path / "index.html"
+        if index_path.exists():
+            with open(index_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+            return HTMLResponse(content=content)
+        else:
+            raise HTTPException(status_code=404, detail="Frontend not built")
+    except Exception as e:
+        logger.error(f"Failed to serve SPA fallback: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
