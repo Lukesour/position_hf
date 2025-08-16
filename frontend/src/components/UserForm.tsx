@@ -61,6 +61,35 @@ const UserForm: React.FC<UserFormProps> = ({ onSubmit, loading = false }) => {
   const [majors, setMajors] = useState<string[]>(FALLBACK_MAJORS);
   const [majorsByCategory, setMajorsByCategory] = useState<Record<string, string[]>>({});
   const [dataLoading, setDataLoading] = useState(true);
+  
+  // 健康检查状态
+  const [healthStatus, setHealthStatus] = useState<string>('未检查');
+  const [healthLoading, setHealthLoading] = useState(false);
+
+  // 健康检查处理函数
+  const handleHealthCheck = async () => {
+    try {
+      setHealthLoading(true);
+      setHealthStatus('检查中...');
+      
+      const healthData = await apiService.healthCheck();
+      console.log('Health check response:', healthData);
+      
+      // 类型安全的属性访问
+      const status = (healthData as any)?.status || 'unknown';
+      const geminiApi = (healthData as any)?.gemini_api || 'unknown';
+      
+      setHealthStatus(`✅ 健康状态: ${status}, Gemini API: ${geminiApi}`);
+      message.success('健康检查成功！');
+      
+    } catch (error) {
+      console.error('Health check failed:', error);
+      setHealthStatus('❌ 健康检查失败');
+      message.error('健康检查失败，请检查后端连接');
+    } finally {
+      setHealthLoading(false);
+    }
+  };
 
   // 加载院校和专业数据
   useEffect(() => {
@@ -158,6 +187,27 @@ const UserForm: React.FC<UserFormProps> = ({ onSubmit, loading = false }) => {
           onFinish={handleSubmit}
           scrollToFirstError
         >
+          {/* 健康检查区域 - Task B.5 */}
+          <Card type="inner" title="系统状态检查" style={{ marginBottom: 24, backgroundColor: '#f0f8ff' }}>
+            <Row gutter={16} align="middle">
+              <Col xs={24} sm={16}>
+                <div style={{ fontSize: '14px', color: '#666' }}>
+                  {healthStatus}
+                </div>
+              </Col>
+              <Col xs={24} sm={8}>
+                <Button 
+                  type="primary" 
+                  onClick={handleHealthCheck}
+                  loading={healthLoading}
+                  size="small"
+                >
+                  检查后端健康状态
+                </Button>
+              </Col>
+            </Row>
+          </Card>
+
           {/* 第一部分：学术背景 */}
           <Card type="inner" title="第一部分：学术背景" style={{ marginBottom: 24 }}>
             <Row gutter={16}>
